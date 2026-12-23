@@ -11,6 +11,58 @@ def _reset_sys_path():
 _reset_sys_path()
 
 
+def _site_packages(prefix, real_prefix, global_site_packages):
+    import os
+    import site
+    import sys
+
+    paths = []
+
+    paths.append(
+        os.path.join(
+            prefix, "lib", "python%d.%d" % (sys.version_info[:2]), "site-packages"
+        )
+    )
+    if os.path.join(".framework", "") in os.path.join(prefix, ""):
+        home = os.environ.get("HOME")
+        if home:
+            paths.append(
+                os.path.join(
+                    home,
+                    "Library",
+                    "Python",
+                    "%d.%d" % (sys.version_info[:2]),
+                    "site-packages",
+                )
+            )
+
+    # Work around for a misfeature in setuptools: easy_install.pth places
+    # site-packages way to early on sys.path and that breaks py2app bundles.
+    # NOTE: this is hacks into an undocumented feature of setuptools and
+    # might stop to work without warning.
+    sys.__egginsert = len(sys.path)
+
+    for path in paths:
+        site.addsitedir(path)
+
+    # Ensure that the global site packages get placed on sys.path after
+    # the site packages from the virtual environment (this functionality
+    # is also in virtualenv)
+    sys.__egginsert = len(sys.path)
+
+    if global_site_packages:
+        site.addsitedir(
+            os.path.join(
+                real_prefix,
+                "lib",
+                "python%d.%d" % (sys.version_info[:2]),
+                "site-packages",
+            )
+        )
+
+
+_site_packages('/Users/nikitaopalko/PycharmProjects/pet/crossover_trial_extender/.venv', '/opt/homebrew/opt/python@3.15', 0)
+
 def _chdir_resource():
     import os
 
@@ -20,17 +72,25 @@ def _chdir_resource():
 _chdir_resource()
 
 
-def _disable_linecache():
-    import linecache
+def _setup_ctypes():
+    import os
+    from ctypes.macholib import dyld
 
-    def fake_getline(*args, **kwargs):
-        return ""
-
-    linecache.orig_getline = linecache.getline
-    linecache.getline = fake_getline
+    frameworks = os.path.join(os.environ["RESOURCEPATH"], "..", "Frameworks")
+    dyld.DEFAULT_FRAMEWORK_FALLBACK.insert(0, frameworks)
+    dyld.DEFAULT_LIBRARY_FALLBACK.insert(0, frameworks)
 
 
-_disable_linecache()
+_setup_ctypes()
+
+
+def _path_inject(paths):
+    import sys
+
+    sys.path[:0] = paths
+
+
+_path_inject(['/Users/nikitaopalko/PycharmProjects/pet/crossover_trial_extender'])
 
 
 import re
@@ -60,71 +120,32 @@ def _run():
     import site  # noqa: F401
 
     sys.frozen = "macosx_app"
-    base = os.environ["RESOURCEPATH"]
 
     argv0 = os.path.basename(os.environ["ARGVZERO"])
     script = SCRIPT_MAP.get(argv0, DEFAULT_SCRIPT)  # noqa: F821
 
-    path = os.path.join(base, script)
-    sys.argv[0] = __file__ = path
+    sys.argv[0] = __file__ = script
     if sys.version_info[0] == 2:
-        with open(path, "rU") as fp:
+        with open(script, "rU") as fp:
             source = fp.read() + "\n"
     else:
-        with open(path, "rb") as fp:
+        with open(script, "rb") as fp:
             encoding = guess_encoding(fp)
 
-        with open(path, "r", encoding=encoding) as fp:
+        with open(script, "r", encoding=encoding) as fp:
             source = fp.read() + "\n"
 
         BOM = b"\xef\xbb\xbf".decode("utf-8")
+
         if source.startswith(BOM):
             source = source[1:]
 
-    exec(compile(source, path, "exec"), globals(), globals())
+    exec(compile(source, script, "exec"), globals(), globals())
 
 
-def _setup_ctypes():
-    import os
-    from ctypes.macholib import dyld
-
-    frameworks = os.path.join(os.environ["RESOURCEPATH"], "..", "Frameworks")
-    dyld.DEFAULT_FRAMEWORK_FALLBACK.insert(0, frameworks)
-    dyld.DEFAULT_LIBRARY_FALLBACK.insert(0, frameworks)
-
-
-_setup_ctypes()
-
-
-def _boot_multiprocessing():
-    import sys
-    import multiprocessing.spawn
-
-    orig_get_command_line = multiprocessing.spawn.get_command_line
-    def wrapped_get_command_line(**kwargs):
-        orig_frozen = sys.frozen
-        del sys.frozen
-        try:
-            return orig_get_command_line(**kwargs)
-        finally:
-            sys.frozen = orig_frozen
-    multiprocessing.spawn.get_command_line = wrapped_get_command_line
-
-_boot_multiprocessing()
-
-
-
-def _setup_openssl():
-    import os
-    resourcepath = os.environ["RESOURCEPATH"]
-    os.environ["SSL_CERT_FILE"] = os.path.join(
-        resourcepath, "openssl.ca", "cert.pem")
-    os.environ["SSL_CERT_DIR"] = os.path.join(
-        resourcepath, "openssl.ca", "certs")
-
-_setup_openssl()
-
-
-DEFAULT_SCRIPT='script.py'
+DEFAULT_SCRIPT='/Users/nikitaopalko/PycharmProjects/pet/crossover_trial_extender/script.py'
 SCRIPT_MAP={}
-_run()
+try:
+    _run()
+except KeyboardInterrupt:
+    pass
