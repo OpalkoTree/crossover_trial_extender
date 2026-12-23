@@ -7,17 +7,13 @@ Usage:
 
 from setuptools import setup
 
-APP = ['crossover_trial_extender.py']
-DATA_FILES = []
+APP = ["script.py"]
 OPTIONS = {
-    'argv_emulation': False,
-    'packages': [],
-    'iconfile': 'icon.icns',
+    "argv_emulation": False,
+    "iconfile": "icon.icns",
 }
 
 setup(
     app=APP,
-    data_files=DATA_FILES,
-    options={'py2app': OPTIONS},
-    setup_requires=['py2app'],
+    options={"py2app": OPTIONS},
 )
